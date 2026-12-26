@@ -5,8 +5,9 @@
 
 The sample may be edited but not redistributed, so it is not in this repository:
 download it from https://toffeecraft.itch.io/cat-retro. Only the finished scenes are
-committed. This script recolours three poses as Ira, turns one of them into a new
-sitting pose, and adds her plumed tail, amber eyes, collar, bell, keyboard and window.
+committed. This script recolours three poses as Ira, reworks one of them into new
+positions (sitting, grooming, playing, watching the window), and adds her plumed tail,
+amber eyes, collar, bell, cushion, keyboard and window.
 """
 
 import colorsys
@@ -18,7 +19,7 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
-from ira.pixels import box, stamp, to_paths  # noqa: E402
+from ira.pixels import box, disc, stamp, to_paths  # noqa: E402
 
 INK, WHITE, SHADE, DEEP = "#54465e", "#fffefc", "#ece5f1", "#d6cbe1"
 PINK, BLUSH, ROSE, AMBER = "#f5b0b4", "#fbd4d6", "#d66e7c", "#f2a630"
@@ -32,6 +33,7 @@ EYES = {
     "shut": ["    ", "    ", "####", "    "],
     "happy": ["    ", " ## ", "#  #", "    "],
 }
+MOUTH = ["# # #", " # # "]
 FLOOR = 84  # where she sits, in scene pixels
 
 
@@ -134,8 +136,8 @@ def eating(sheet, frame):
     return out
 
 
-def waiting(sheet, frame):
-    """Sitting up: her raised paws are replaced by a chest, collar and front legs."""
+def seated(sheet):
+    """Sitting up, no face yet: a chest, collar and front legs replace the raised paws."""
     out = largest(sample(sheet, 0, 1, "sit"))
     for y in range(35, 38):
         for x in range(15, 34):
@@ -164,9 +166,102 @@ def waiting(sheet, frame):
     out.update(box(18, 42, 15, 1, KEY["d"]))
     out.update(stamp(["l         l", " l       l ", "  l     l  ", "           ", "   l l     ", "    l      "], 19, 45, KEY))
     out.update(stamp([" ss ", "ssgs", "s##s", " gg "], 22, 42, KEY))
+    return out
+
+
+def with_tail(pixels, frame):
+    return plume(pixels, 40, 41, SWAY[frame % 8] * 2 - 3, 62)
+
+
+def limb(*joints):
+    """A raised front leg through these points, left open where it joins the body."""
+    path = []
+    for (x0, y0), (x1, y1) in zip(joints, joints[1:]):
+        steps = max(abs(x1 - x0), abs(y1 - y0))
+        path += [(round(x0 + (x1 - x0) * i / steps), round(y0 + (y1 - y0) * i / steps)) for i in range(steps + 1)]
+    fur = {}
+    for i, (x, y) in enumerate(path):
+        fur.update(disc(x, y, 2.3 if i < len(path) - 3 else 2.9, WHITE))
+    (x0, y0), (x1, y1) = path[0], path[-1]
+    out = {}
+    for x, y in fur:
+        for near in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if near not in fur and (near[0] - x0) ** 2 + (near[1] - y0) ** 2 > 10:
+                out[near] = INK
+    out.update(fur)
+    out.update({(x1 + 2, y1 + i): SHADE for i in (0, 1)})
+    return out
+
+
+def three_legged(sheet):
+    """Seated with the left front paw off the ground."""
+    out = seated(sheet)
+    out.update(box(18, 53, 5, 9, WHITE))
+    out.update(box(18, 60, 5, 2, SHADE))
+    return out
+
+
+def sitting(sheet, frame):
+    out = seated(sheet)
     face(out, "shut" if frame == 13 else "open", glance=frame < 8)
-    out.update(stamp(["# # #", " # # "], 21, 34, KEY))
-    return plume(out, 40, 41, SWAY[frame % 8] * 2 - 3, 62)
+    out.update(stamp(MOUTH, 21, 34, KEY))
+    return with_tail(out, frame)
+
+
+def grooming(sheet, frame):
+    """Licks a paw, then washes behind her ear with it."""
+    out = three_legged(sheet)
+    face(out, "happy")
+    if frame < 9:
+        out.update(limb((19, 48), (12, 45), (18, 38 - frame % 2)))
+        out.update(stamp([" hh", "hh "] if frame % 2 else ["hhh"], 21, 35, KEY))
+    else:
+        out.update(stamp(MOUTH, 21, 34, KEY))
+        out.update(limb((19, 48), (11, 43), (13, (33, 30, 27, 25, 27, 30, 33)[frame - 9])))
+    return with_tail(out, frame)
+
+
+def playing(sheet, frame):
+    """Bats at a butterfly that is always a little too quick."""
+    out = three_legged(sheet)
+    face(out, "open", glance=1)
+    out.update(stamp([" # ", "#r#", " # "], 22, 34, KEY))
+    paw = ((8, 37), (8, 36), (7, 33), (5, 29), (4, 27), (6, 31), (8, 35), (8, 37))[frame % 8]
+    out.update(limb((18, 46), paw))
+    x, y = ((0, 22), (-1, 21), (0, 19), (2, 15), (5, 13), (4, 14), (2, 17), (1, 20))[frame % 8]
+    wings = ["oo oo", "oo#oo", " o#o "] if frame % 2 else ["  o  ", " o#o ", "  #  "]
+    out.update(stamp(wings, x, y, {"o": "#ef7f45", "#": "#5a3426"}))
+    return with_tail(out, frame)
+
+
+def watching(sheet, frame):
+    """Her back to us, looking out of the window."""
+    whole = seated(sheet)
+    body = {k: c for k, c in whole.items() if k[0] < 40}
+    out = {}
+    for x, y in body:
+        edge = any(near not in body for near in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
+        shaded = (x + 3, y) not in body or (y > 58 and (x, y + 3) not in body)
+        out[x, y] = INK if edge else SHADE if shaded else WHITE
+    out.update(box(18, 40, 14, 1, INK))
+    out.update(box(18, 41, 15, 1, KEY["u"]))
+    out.update(box(18, 42, 15, 1, KEY["d"]))
+    out.update(stamp(["  ##", " #  ", "#   ", "#   ", "#   ", "#   ", " #  "], 14, 53, KEY))
+    out.update(stamp(["##  ", "  # ", "   #", "   #", "   #", "   #", "  # "], 31, 53, KEY))
+    for x, y in ((25, 46), (24, 49), (25, 52), (24, 55)):  # a few strokes of fur down her back
+        out.update(box(x, y, 1, 2, SHADE))
+    for left in (15, 29):  # backs of her ears
+        out.update(stamp([" ll ", "llll", "llll"], left, 23, KEY))
+    turn = (0, 0, 0, -1, -2, -2, -2, -1, 0, 0, 1, 2, 2, 2, 1, 0)[frame]
+    head = {k: out.pop(k) for k in list(out) if k[1] < 40}
+    out.update({(x + turn, y): c for (x, y), c in head.items()})
+    if frame in (1, 9):  # an ear flicks
+        for x in range(30, 34):
+            out.pop((x + turn, 20), None)
+            if (x + turn, 21) in out:
+                out[x + turn, 21] = INK
+    tail = {k: c for k, c in whole.items() if k[0] >= 40}
+    return with_tail({**tail, **out}, frame)
 
 
 def crying(sheet, frame):
@@ -192,6 +287,20 @@ def sleeping(sheet, frame, snore=True, peek=False):
                 out[x, y] = WHITE
         out.update(stamp([" ## ", "##.A", "###A", " AA "], 19, 39 if pose else 38, KEY))
     return out
+
+
+def napping(sheet, frame):
+    """A daytime nap on a cushion."""
+    out = sleeping(sheet, frame)
+    out = {k: "#6d6288" if c == "#faf4e2" else c for k, c in out.items()}
+    cushion = box(5, 59, 57, 6, "#d9705f")
+    cushion.update(box(5, 63, 57, 2, "#b9544a"))
+    cushion.update({(x, 61): "#f7d58a" for x in range(7, 61, 4)})
+    cushion.update(box(5, 58, 57, 1, INK))
+    cushion.update(box(5, 65, 57, 1, INK))
+    cushion.update(box(4, 59, 1, 6, INK))
+    cushion.update(box(62, 59, 1, 6, INK))
+    return {**cushion, **{(x, y - 1): c for (x, y), c in out.items()}}
 
 
 def on_keyboard(sheet, frame):
@@ -222,20 +331,24 @@ def window():
 
 
 SWAY = (0, 1, 2, 3, 3, 2, 1, 0)
-# mood: pose, frames, where her frame's left edge goes, lowest row of the pose, lift
-MOODS = {
-    "fed": (eating, 8, 88, 64, 0),
-    "waiting": (waiting, 16, 88, 64, 0),
-    "starving": (crying, 8, 86, 63, 0),
-    "asleep": (sleeping, 8, 86, 64, 0),
-    "busy": (on_keyboard, 16, 86, 64, 3),
+# activity: pose, frames, where her frame's left edge goes, lowest row of the pose, lift
+ACTIVITIES = {
+    "eating": (eating, 8, 88, 64, 0),
+    "grooming": (grooming, 16, 88, 64, 0),
+    "playing": (playing, 8, 88, 64, 0),
+    "watching": (watching, 16, 88, 64, 0),
+    "napping": (napping, 8, 86, 66, 0),
+    "sitting": (sitting, 16, 88, 64, 0),
+    "crying": (crying, 8, 86, 63, 0),
+    "sleeping": (sleeping, 8, 86, 64, 0),
+    "keyboard": (on_keyboard, 16, 86, 64, 3),
 }
 
 
-def scene(sheet, mood):
-    pose, count, left, bottom, lift = MOODS[mood]
+def scene(sheet, activity):
+    pose, count, left, bottom, lift = ACTIVITIES[activity]
     still = window()
-    if mood == "busy":
+    if activity == "keyboard":
         still.update(keyboard(82, FLOOR - 4))
     top = FLOOR + 2 - bottom - lift
     frames = [{(x + left, y + top): c for (x, y), c in pose(sheet, i).items()} for i in range(count)]
@@ -257,9 +370,9 @@ def main():
         sheet = Image.open(io.BytesIO(pack.read("RetroCatsFree.png"))).convert("RGBA")
     target = Path(__file__).parents[1] / "ira" / "scenes"
     target.mkdir(exist_ok=True)
-    for mood in MOODS:
-        (target / f"{mood}.svg").write_text(scene(sheet, mood), encoding="utf-8", newline="\n")
-        print(mood, (target / f"{mood}.svg").stat().st_size // 1024, "KB")
+    for activity in ACTIVITIES:
+        (target / f"{activity}.svg").write_text(scene(sheet, activity), encoding="utf-8", newline="\n")
+        print(activity, (target / f"{activity}.svg").stat().st_size // 1024, "KB")
 
 
 if __name__ == "__main__":

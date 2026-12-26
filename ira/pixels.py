@@ -76,8 +76,20 @@ def write(text, colour):
 
 
 def wrap(text, width):
+    """Break text into as few lines as fit, evenly enough to leave no stray last word."""
     if "\n" in text:
         return [line for part in text.split("\n") for line in wrap(part, width)]
+    lines = _fill(text, width)
+    while len(lines) > 1:
+        width -= 4
+        tighter = _fill(text, width)
+        if len(tighter) > len(lines) or max(map(text_width, tighter)) > width:
+            break
+        lines = tighter
+    return lines
+
+
+def _fill(text, width):
     lines = [""]
     for word in text.split():
         longer = f"{lines[-1]} {word}".strip()

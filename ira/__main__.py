@@ -28,10 +28,10 @@ def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     login, output = sys.argv[1], Path(sys.argv[2])
-    ira = look_in_on_ira(fetch(login, os.environ["GITHUB_TOKEN"]), now())
     weather = fetch_weather()
+    ira = look_in_on_ira(fetch(login, os.environ["GITHUB_TOKEN"]), now(), weather)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(render(ira.mood, ira.phase, ira.caption, ira.fill, weather), encoding="utf-8")
+    output.write_text(render(ira, weather), encoding="utf-8")
     print(ira, weather)
 
 

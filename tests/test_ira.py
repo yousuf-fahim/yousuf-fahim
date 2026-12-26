@@ -3,9 +3,9 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
 
-from ira.feeding import DHAKA, look_in_on_ira, parse_calendar, phase_of
+from ira.feeding import CAPTIONS, DHAKA, Ira, commits, look_in_on_ira, parse_calendar, phase_of, things_to_do
 from ira.pixels import FONT, text_width, to_paths, wrap
-from ira.scene import MOODS, PALETTES, render
+from ira.scene import PALETTES, SCENES, render
 from ira.weather import Weather, fetch_weather, parse_weather
 
 TODAY = date(2026, 12, 27)  # a Sunday
@@ -16,20 +16,27 @@ def ate(**days_ago):
     return {TODAY - timedelta(days=int(k[1:])): n for k, n in days_ago.items()}
 
 
+def draw(activity="eating", phase="day", weather=Weather(), hour=12, caption="x", mood="fed"):
+    return render(Ira(mood, activity, phase, hour, caption, 0.5), weather)
+
+
+ACTIVITIES = sorted(path.stem for path in SCENES.glob("*.svg"))
+KINDS = ("clear", "cloudy", "overcast", "fog", "rain", "storm")
+
+
 class Mood(unittest.TestCase):
     def test_fed_today(self):
         ira = look_in_on_ira(ate(d0=12), NOON)
         self.assertEqual((ira.mood, ira.fill), ("fed", 1.0))
-        self.assertIn("12 commits today", ira.caption)
 
     def test_too_many_commits_and_she_takes_the_keyboard(self):
         self.assertEqual(look_in_on_ira(ate(d0=29), NOON).mood, "fed")
         ira = look_in_on_ira(ate(d0=30), NOON)
         self.assertEqual(ira.mood, "busy")
-        self.assertIn("Kaj korte dicchena", ira.caption)
+        self.assertEqual(ira.activity, "keyboard")
 
     def test_one_commit_is_singular(self):
-        self.assertIn("1 commit today", look_in_on_ira(ate(d0=1), NOON).caption)
+        self.assertEqual((commits(1), commits(2)), ("1 commit", "2 commits"))
 
     def test_waiting_after_yesterday(self):
         self.assertEqual(look_in_on_ira(ate(d0=0, d1=5), NOON).mood, "waiting")
@@ -37,7 +44,8 @@ class Mood(unittest.TestCase):
     def test_waiting_names_the_last_day(self):
         ira = look_in_on_ira(ate(d2=5), NOON)
         self.assertEqual((ira.mood, ira.fill), ("waiting", 0.0))
-        self.assertIn("since Friday", ira.caption)
+        captions = {look_in_on_ira(ate(d2=5), NOON.replace(hour=h)).caption for h in range(7, 24)}
+        self.assertTrue(any("since Friday" in c for c in captions))
 
     def test_starving_starts_on_the_fourth_day(self):
         self.assertEqual(look_in_on_ira(ate(d3=5), NOON).mood, "waiting")
@@ -52,10 +60,46 @@ class Mood(unittest.TestCase):
         late_evening_utc = datetime(2026, 12, 26, 21, tzinfo=timezone.utc)  # 03:00 in Dhaka
         ira = look_in_on_ira(ate(d1=23), late_evening_utc)
         self.assertEqual((ira.mood, ira.phase), ("asleep", "night"))
-        self.assertIn("23 commits", ira.caption)
+        nights = {look_in_on_ira(ate(d1=23), NOON.replace(hour=h)).caption for h in range(7)}
+        self.assertTrue(any("23 commits" in c for c in nights))
 
     def test_every_hour_has_a_palette(self):
         self.assertEqual({phase_of(h) for h in range(24)}, set(PALETTES))
+
+
+class Activities(unittest.TestCase):
+    def day(self, weather=Weather()):
+        return [look_in_on_ira(ate(d0=5), NOON.replace(hour=h), weather) for h in range(7, 24)]
+
+    def test_a_fed_day_is_varied(self):
+        day = self.day()
+        self.assertEqual({i.activity for i in day}, {"eating", "watching", "grooming", "napping", "playing"})
+        self.assertTrue(all(a.caption != b.caption for a, b in zip(day, day[1:])))
+
+    def test_no_fixed_timetable(self):
+        for hour in (9, 21):
+            week = [NOON.replace(hour=hour) - timedelta(days=d) for d in range(7)]
+            seen = {look_in_on_ira({t.date(): 5}, t).activity for t in week}
+            self.assertGreater(len(seen), 1)
+
+    def test_no_butterfly_to_play_with_in_the_rain_or_at_night(self):
+        self.assertNotIn("playing", {i.activity for i in self.day(Weather("rain"))})
+        self.assertNotIn("playing", things_to_do("night", "clear"))
+
+    def test_every_activity_has_a_scene(self):
+        fed = {a for p in PALETTES for k in KINDS for a in things_to_do(p, k)}
+        self.assertEqual(fed | {"sleeping", "keyboard", "sitting", "crying"}, set(ACTIVITIES))
+
+    def test_what_she_watches_is_really_there(self):
+        for kind in KINDS:
+            for ira in self.day(Weather(kind)):
+                svg = render(ira, Weather(kind))
+                if "bird" in ira.caption.lower() or "Pakhi" in ira.caption:
+                    self.assertIn('class="pose"', svg)
+                if "tiktiki" in ira.caption:
+                    self.assertIn('class="crawl"', svg)
+                if "Brishti" in ira.caption:
+                    self.assertIn('class="fall"', svg)
 
 
 class Calendar(unittest.TestCase):
@@ -71,10 +115,10 @@ class Calendar(unittest.TestCase):
 
 class Drawing(unittest.TestCase):
     def test_every_scene_is_safe_valid_svg(self):
-        for mood in MOODS:
+        for activity in ACTIVITIES:
             for phase in PALETTES:
-                with self.subTest(mood=mood, phase=phase):
-                    svg = render(mood, phase, "a < b & c", 0.5)
+                with self.subTest(activity=activity, phase=phase):
+                    svg = draw(activity, phase, caption="a < b & c")
                     ET.fromstring(svg)
                     self.assertNotIn("<script", svg)
                     self.assertNotIn("nan", svg)
@@ -96,15 +140,26 @@ class Sky(unittest.TestCase):
             self.assertEqual(fetch_weather(), Weather())
 
     def test_every_weather_draws(self):
-        for kind in ("clear", "cloudy", "overcast", "fog", "rain", "storm"):
+        for kind in KINDS:
             for phase in PALETTES:
                 with self.subTest(kind=kind, phase=phase):
-                    ET.fromstring(render("fed", phase, "x", 1, Weather(kind, "<25°C>")))
+                    ET.fromstring(draw(phase=phase, weather=Weather(kind, "<25°C>")))
 
     def test_the_butterfly_stays_home_in_bad_weather_and_at_night(self):
-        self.assertIn('class="fly"', render("fed", "day", "x", 1, Weather("clear")))
-        self.assertNotIn('class="fly"', render("fed", "day", "x", 1, Weather("rain")))
-        self.assertNotIn('class="fly"', render("fed", "night", "x", 1, Weather("clear")))
+        self.assertIn('class="fly"', draw())
+        self.assertNotIn('class="fly"', draw(weather=Weather("rain")))
+        self.assertNotIn('class="fly"', draw(phase="night"))
+        self.assertNotIn('class="fly"', draw("playing"))  # she already has one
+
+    def test_the_street_keeps_its_hours(self):
+        self.assertIn('class="kite"', draw(hour=15))
+        self.assertNotIn('class="kite"', draw(hour=11))
+        self.assertNotIn('class="kite"', draw(hour=15, weather=Weather("rain")))
+        self.assertIn('class="flock"', draw(phase="dusk", hour=18))
+        self.assertIn('class="ride"', draw(weather=Weather("rain")))
+        self.assertNotIn('class="ride"', draw(phase="night", hour=22))
+        self.assertIn('class="lamp"', draw(phase="dusk", hour=18))
+        self.assertNotIn('class="lamp"', draw())
 
 
 class Pixels(unittest.TestCase):
@@ -112,10 +167,17 @@ class Pixels(unittest.TestCase):
         self.assertEqual(to_paths({(0, 0): "#fff", (1, 0): "#fff"}).count("M"), 1)
         self.assertEqual(to_paths({(0, 0): "#fff", (2, 0): "#fff"}).count("M"), 2)
 
+    def lines(self):
+        return [line for lines in CAPTIONS.values() for line in lines]
+
+    def test_every_caption_fits_on_two_lines(self):
+        for line in self.lines():
+            with self.subTest(line=line):
+                full = line.format(n="1,234 commits", day="Wednesday", gone="A whole year")
+                self.assertLessEqual(len(wrap(full, 164 / 0.68)), 2)
+
     def test_font_can_spell_everything_she_says(self):
-        days = [ate(d0=n) for n in (1, 38)] + [ate(d1=5), ate(d4=5), {}]
-        days += [{TODAY - timedelta(days=2 + n): 5} for n in range(2)]
-        words = "".join(look_in_on_ira(d, NOON.replace(hour=h)).caption for d in days for h in (3, 12))
+        words = "".join(line.format(n="1,234 commits", day="", gone="A whole year 5 days") for line in self.lines())
         words += "Monday Tuesday Wednesday Thursday Friday Saturday Sunday 0123456789 -7"
         for code in (0, 2, 3, 45, 53, 61, 65, 95):
             words += parse_weather({"current": {"weather_code": code, "temperature_2m": 24.6}}).label
@@ -128,7 +190,7 @@ class Pixels(unittest.TestCase):
         self.assertEqual(wrap("a\nb", 100), ["a", "b"])
 
     def test_drawing_is_repeatable(self):
-        self.assertEqual(render("fed", "day", "x", 1), render("fed", "day", "x", 1))
+        self.assertEqual(draw(), draw())
 
 
 if __name__ == "__main__":
