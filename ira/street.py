@@ -1,4 +1,4 @@
-"""Everyone else in Ira's window: birds, a kite, a rickshaw, lights and a gecko."""
+"""Everyone else in Ira's window: birds, a kite, a rickshaw, lights and a gecko on the frame."""
 
 from .pixels import box, disc, stamp, to_paths
 
@@ -134,9 +134,10 @@ def _flock():
     return f'<g class="flock"><g class="flap">{to_paths(wings[0])}</g><g class="flop">{to_paths(wings[1])}</g></g>'
 
 
-def _gecko():
+def gecko():
+    """A tiktiki on the middle bar of the window, clear of the wire outside."""
     rows = ["  ##  ", " #### ", "# ## #", " #### ", "  ##  ", " #### ", "# ## #", "  ##  ", "  #   ", "  #   ", "   #  ", "    # "]
-    return f'<g class="crawl">{to_paths(stamp(rows, 146, 32, {"#": "#c9b48c"}))}</g>'
+    return f'<g class="crawl">{to_paths(stamp(rows, 71, 46, {"#": "#9a7648"}))}</g>'
 
 
 def lamps():
@@ -159,6 +160,4 @@ def life(phase, hour, kind, colour):
         out += _kite()
     if dry and phase == "dusk":
         out += _flock()
-    if dry and phase == "night":
-        out += _gecko()
     return out
