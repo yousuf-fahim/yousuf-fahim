@@ -50,7 +50,7 @@ def look_in_on_ira(days, now):
         return Ira("asleep", phase, f"Ira is asleep. {meal}", fill)
     if ate_today >= TOO_MANY:
         # "She won't let me work."
-        caption = f"Kaj korte dicchena :') {commits(ate_today)} is enough for one day."
+        caption = f"Kaj korte dicchena :')\n{commits(ate_today)} is enough for one day."
         return Ira("busy", phase, caption, fill)
     if ate_today:
         return Ira("fed", phase, f"Ira has eaten {commits(ate_today)} today.", fill)

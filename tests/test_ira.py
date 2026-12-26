@@ -1,12 +1,11 @@
-import re
 import unittest
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
 
 from ira.feeding import DHAKA, look_in_on_ira, parse_calendar, phase_of
-from ira.fur import brush
-from ira.scene import PALETTES, render
+from ira.pixels import FONT, text_width, to_paths, wrap
+from ira.scene import MOODS, PALETTES, render
 from ira.weather import Weather, fetch_weather, parse_weather
 
 TODAY = date(2026, 12, 27)  # a Sunday
@@ -72,7 +71,7 @@ class Calendar(unittest.TestCase):
 
 class Drawing(unittest.TestCase):
     def test_every_scene_is_safe_valid_svg(self):
-        for mood in ("fed", "busy", "waiting", "starving", "asleep"):
+        for mood in MOODS:
             for phase in PALETTES:
                 with self.subTest(mood=mood, phase=phase):
                     svg = render(mood, phase, "a < b & c", 0.5)
@@ -102,17 +101,31 @@ class Sky(unittest.TestCase):
                 with self.subTest(kind=kind, phase=phase):
                     ET.fromstring(render("fed", phase, "x", 1, Weather(kind, "<25°C>")))
 
-    def test_she_hunts_raindrops_when_it_is_wet(self):
-        dry, wet = (render("fed", "day", "x", 1, Weather(k)) for k in ("clear", "rain"))
-        self.assertIn('class="wing"', dry)
-        self.assertNotIn('class="wing"', wet)
+    def test_the_butterfly_stays_home_in_bad_weather_and_at_night(self):
+        self.assertIn('class="fly"', render("fed", "day", "x", 1, Weather("clear")))
+        self.assertNotIn('class="fly"', render("fed", "day", "x", 1, Weather("rain")))
+        self.assertNotIn('class="fly"', render("fed", "night", "x", 1, Weather("clear")))
 
 
-class Fur(unittest.TestCase):
-    def test_tail_shapes_share_a_structure_so_they_can_morph(self):
-        spines = ([(0, 0), (50, 10), (90, -20), (80, -90)], [(0, 0), (40, 0), (20, -60), (-60, -80)])
-        shapes = [re.sub(r"[-\d.]+", "#", brush(spine, 20)) for spine in spines]
-        self.assertEqual(shapes[0], shapes[1])
+class Pixels(unittest.TestCase):
+    def test_rows_are_merged(self):
+        self.assertEqual(to_paths({(0, 0): "#fff", (1, 0): "#fff"}).count("M"), 1)
+        self.assertEqual(to_paths({(0, 0): "#fff", (2, 0): "#fff"}).count("M"), 2)
+
+    def test_font_can_spell_everything_she_says(self):
+        days = [ate(d0=n) for n in (1, 38)] + [ate(d1=5), ate(d4=5), {}]
+        days += [{TODAY - timedelta(days=2 + n): 5} for n in range(2)]
+        words = "".join(look_in_on_ira(d, NOON.replace(hour=h)).caption for d in days for h in (3, 12))
+        words += "Monday Tuesday Wednesday Thursday Friday Saturday Sunday 0123456789 -7"
+        for code in (0, 2, 3, 45, 53, 61, 65, 95):
+            words += parse_weather({"current": {"weather_code": code, "temperature_2m": 24.6}}).label
+        self.assertEqual({c for c in words if not c.isspace()} - set(FONT), set())
+
+    def test_wrapping(self):
+        lines = wrap("one two three four five", 40)
+        self.assertGreater(len(lines), 1)
+        self.assertTrue(all(text_width(line) <= 40 for line in lines))
+        self.assertEqual(wrap("a\nb", 100), ["a", "b"])
 
     def test_drawing_is_repeatable(self):
         self.assertEqual(render("fed", "day", "x", 1), render("fed", "day", "x", 1))
