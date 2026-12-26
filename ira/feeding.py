@@ -6,11 +6,12 @@ from datetime import date, datetime, timedelta, timezone
 DHAKA = timezone(timedelta(hours=6))
 FULL_BOWL = 12  # commits that fill the bowl
 STARVING_AFTER = 4  # days without a commit
+TOO_MANY = 30  # commits in a day before she lies on the keyboard
 
 
 @dataclass(frozen=True)
 class Ira:
-    mood: str  # fed, waiting, starving or asleep
+    mood: str  # fed, busy, waiting, starving or asleep
     phase: str  # dawn, day, dusk or night
     caption: str
     fill: float
@@ -47,6 +48,10 @@ def look_in_on_ira(days, now):
         else:
             meal = "She went to bed hungry."
         return Ira("asleep", phase, f"Ira is asleep. {meal}", fill)
+    if ate_today >= TOO_MANY:
+        # "She won't let me work."
+        caption = f"Kaj korte dicchena :') {commits(ate_today)} is enough for one day."
+        return Ira("busy", phase, caption, fill)
     if ate_today:
         return Ira("fed", phase, f"Ira has eaten {commits(ate_today)} today.", fill)
     if idle == 1:
