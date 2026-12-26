@@ -2,10 +2,12 @@
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from math import acos, cos, degrees, pi, radians, sin
 
 from .weather import Weather
 
 DHAKA = timezone(timedelta(hours=6))
+LATITUDE, LONGITUDE = 23.81, 90.41
 FULL_BOWL = 12  # commits that fill the bowl
 STARVING_AFTER = 4  # days without a commit
 TOO_MANY = 30  # commits in a day before she lies on the keyboard
@@ -105,12 +107,27 @@ CAPTIONS = {
 }
 
 
-def phase_of(hour):
-    if 5 <= hour < 8:
+def sun_times(day):
+    """Sunrise and sunset in Dhaka, in hours after midnight, good to a few minutes."""
+    n = day.timetuple().tm_yday
+    tilt = radians(-23.44 * cos(2 * pi * (n + 10) / 365))
+    b = 2 * pi * (n - 81) / 364
+    clock_error = (9.87 * sin(2 * b) - 7.53 * cos(b) - 1.5 * sin(b)) / 60
+    noon = 12 + 6 - LONGITUDE / 15 - clock_error
+    lat = radians(LATITUDE)
+    half_day = degrees(acos((sin(radians(-0.833)) - sin(lat) * sin(tilt)) / (cos(lat) * cos(tilt)))) / 15
+    return noon - half_day, noon + half_day
+
+
+def phase_of(now):
+    """now is a datetime in Dhaka."""
+    sunrise, sunset = sun_times(now.date())
+    hour = now.hour + now.minute / 60
+    if sunrise - 0.5 <= hour < sunrise + 1:
         return "dawn"
-    if 8 <= hour < 17:
+    if sunrise + 1 <= hour < sunset - 0.75:
         return "day"
-    if 17 <= hour < 19:
+    if sunset - 0.75 <= hour < sunset + 0.5:
         return "dusk"
     return "night"
 
@@ -142,7 +159,7 @@ def look_in_on_ira(days, now, weather=Weather()):
     """days maps date to contribution count; now is any timezone-aware datetime."""
     now = now.astimezone(DHAKA)
     today = now.date()
-    phase = phase_of(now.hour)
+    phase = phase_of(now)
     # Goes up by one every hour, and by 7 from day to day, so that she neither
     # repeats herself hour after hour nor keeps a fixed timetable.
     turn = today.toordinal() * 7 + now.hour
