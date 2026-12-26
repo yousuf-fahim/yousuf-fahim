@@ -10,4 +10,4 @@ I'm Fahim. I feed her by building learning platforms, mostly for teachers and st
 
 Most of what she eats is in private repos. The rest of the story is at [fahim.faisolutions.net](https://fahim.faisolutions.net/about).
 
-<sub>If I stop committing, she will let you know. If I commit too much, she sleeps on the keyboard. She is redrawn every hour by [a small Python script](ira). Pixel Ira is adapted from [Cat Pack - Pochi](https://toffeecraft.itch.io/cat-retro) by ToffeeCraft. Weather by [Open-Meteo](https://open-meteo.com/).</sub>
+<!-- <sub>If I stop committing, she will let you know. If I commit too much, she sleeps on the keyboard. She is redrawn every hour by [a small Python script](ira). Pixel Ira is adapted from [Cat Pack - Pochi](https://toffeecraft.itch.io/cat-retro) by ToffeeCraft. Weather by [Open-Meteo](https://open-meteo.com/).</sub> -->
