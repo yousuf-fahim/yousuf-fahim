@@ -9,10 +9,11 @@ from html import escape
 from pathlib import Path
 
 from .pixels import box, disc, stamp, text_width, to_paths, wrap, write
+from .street import STYLE as STREET_STYLE
+from .street import lamps, life
 from .weather import Weather
 
 SCENES = Path(__file__).parent / "scenes"
-MOODS = ("fed", "busy", "waiting", "starving", "asleep")
 WIDTH, HEIGHT = 180, 122
 LEFT, TOP, RIGHT, BOTTOM = 11, 7, 169, 81  # the glass
 TICK = 0.26  # seconds per frame of animation
@@ -142,10 +143,7 @@ def _rooftops(far, near, phase, kind):
         pixels.update(box(x - 1, y + 3, 3, 1, near))
     for x in range(31, 57):  # the cable
         pixels[x, 53 + round(5 * (1 - ((x - 44) / 13) ** 2)) + round((x - 31) * 0.15)] = near
-    if phase in ("night", "dusk") or kind == "storm":
-        for x, y in ((22, 65), (27, 65), (22, 70), (51, 69), (77, 70), (81, 70), (120, 72), (137, 67), (142, 67), (137, 72), (156, 71)):
-            pixels.update(box(x, y, 2, 3, "#f3c776"))
-    return to_paths(pixels)
+    return to_paths(pixels) + (lamps() if phase in ("night", "dusk") or kind == "storm" else "")
 
 
 def _falling(kind, phase):
@@ -190,6 +188,14 @@ def _butterfly():
     return f'<g class="fly"><g class="flap">{to_paths(wide)}</g><g class="flop">{to_paths(thin)}</g></g>'
 
 
+def _sunbeam():
+    """Warm light slanting in behind her."""
+    beam = {}
+    for y in range(TOP, BOTTOM):
+        beam.update(box(66 + (y - TOP) * 2 // 5, y, 58, 1, "#fff0b8"))
+    return f'<g opacity=".28">{to_paths({k: c for k, c in beam.items() if k[0] > 74})}</g>'
+
+
 def _bowl(fill):
     """fill is 0..1; the kibble heaps higher the more she has been fed."""
     key = {"#": "#54465e", "u": "#8678cc", "d": "#6458a8", "w": "#faf4e2", "1": "#96522a", "2": "#e4a05c", "3": "#c4763a"}
@@ -223,18 +229,21 @@ def _caption(caption, label, phase):
     return out
 
 
-def render(mood, phase, caption, fill=0.0, weather=Weather()):
-    top, bottom, far, near, wall = _colours(phase, weather.kind)
-    ira = (SCENES / f"{mood}.svg").read_text(encoding="utf-8")
-    visitor = _butterfly() if mood == "fed" and phase != "night" and weather.kind in ("clear", "cloudy") else ""
+def render(ira, weather=Weather()):
+    phase, kind = ira.phase, weather.kind
+    top, bottom, far, near, wall = _colours(phase, kind)
+    scene = (SCENES / f"{ira.activity}.svg").read_text(encoding="utf-8")
+    sunny = phase != "night" and kind in ("clear", "cloudy")
+    visitor = _butterfly() if ira.mood == "fed" and ira.activity != "playing" and sunny else ""
+    beam = _sunbeam() if ira.activity == "napping" and phase == "day" and kind == "clear" else ""
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" role="img" aria-labelledby="t">
-<title id="t">Ira, a white Turkish Angora cat with amber eyes, on a windowsill. {escape(" ".join(caption.split()))} {escape(weather.label)}</title>
-<style>{STYLE}</style>
+<title id="t">Ira, a white Turkish Angora cat with amber eyes, on a windowsill. {escape(" ".join(ira.caption.split()))} {escape(weather.label)}</title>
+<style>{STREET_STYLE}{STYLE}</style>
 <clipPath id="glass"><path d="M{LEFT} {TOP}H{RIGHT}V{BOTTOM}H{LEFT}z"/></clipPath>
 <rect width="{WIDTH}" height="{HEIGHT}" rx="3" fill="{wall}"/>
-<g clip-path="url(#glass)">{_sky(phase, weather.kind, top, bottom)}{_rooftops(far, near, phase, weather.kind)}{_falling(weather.kind, phase)}{visitor}</g>
-{ira}
-{_bowl(fill)}
-{_caption(caption, weather.label, phase)}
+<g clip-path="url(#glass)">{_sky(phase, kind, top, bottom)}{_rooftops(far, near, phase, kind)}{life(phase, ira.hour, kind, near)}{_falling(kind, phase)}{visitor}{beam}</g>
+{scene}
+{_bowl(ira.fill)}
+{_caption(ira.caption, weather.label, phase)}
 </svg>
 """

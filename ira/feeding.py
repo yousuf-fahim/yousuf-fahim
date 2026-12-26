@@ -1,7 +1,9 @@
-"""Turns a contribution calendar into Ira's mood. No drawing and no network here."""
+"""Turns a contribution calendar into Ira's mood and what she is up to. No drawing here."""
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+
+from .weather import Weather
 
 DHAKA = timezone(timedelta(hours=6))
 FULL_BOWL = 12  # commits that fill the bowl
@@ -12,9 +14,95 @@ TOO_MANY = 30  # commits in a day before she lies on the keyboard
 @dataclass(frozen=True)
 class Ira:
     mood: str  # fed, busy, waiting, starving or asleep
+    activity: str  # one of the scenes in scenes/
     phase: str  # dawn, day, dusk or night
+    hour: int  # in Dhaka
     caption: str
     fill: float
+
+
+# What she might say while she does each thing. {n} is "12 commits", {day} the last
+# day she was fed. Every line has to fit the sill: two lines at most.
+CAPTIONS = {
+    "eating": (
+        "Ira has eaten {n} today.",
+        "{n} so far. Ira is still chewing.",
+        "Khub moja! Ira rates {n} five stars.",
+        "Ira ate {n} and denies everything.",
+    ),
+    "grooming": (
+        "{n} eaten. Now Ira must be beautiful.",
+        "Ira washes her paws after every meal. Today: {n}.",
+        "Bath time. {n} is a messy dinner.",
+        "Ira is busy being pretty. You may keep working.",
+    ),
+    "playing": (
+        "{n} of energy. The butterfly is in trouble.",
+        "Ira nearly had it that time.",
+        "Ira does not miss. She was only practising.",
+        "Dhorte parle na! The butterfly wins again.",
+    ),
+    "napping": (
+        "{n} eaten. Ira has earned this nap.",
+        "Ira is not asleep. She is reviewing {n}.",
+        "Bhaat ghum. Please commit quietly.",
+        "Do not disturb. Ira is full of {n}.",
+    ),
+    "birds": (
+        "Pakhi! Ira has stopped listening to you.",
+        "{n} eaten, but Ira still has room for a bird.",
+        "Ira is only looking. The birds do not believe her.",
+        "Bird TV is on. Ira has seen this episode.",
+    ),
+    "rain": (
+        "Brishti! Ira is counting the raindrops.",
+        "Ira is glad she lives on this side of the glass.",
+        "{n} eaten, and now it rains. A perfect day.",
+    ),
+    "gecko": (
+        "Ira and the tiktiki are having a staring contest.",
+        "There is a tiktiki on the glass. Ira is handling it.",
+        "{n} eaten. The tiktiki would make a nice dessert.",
+    ),
+    "fog": (
+        "Ira is checking that Dhaka is still there.",
+        "{n} eaten. Outside, Ira sees nothing suspicious.",
+    ),
+    "waiting": (
+        "{n} yesterday. Ira would like today's.",
+        "Ektu commit dao na. Ira is asking nicely.",
+        "Ira ate yesterday. That was yesterday.",
+        "Khabar koi? Ira has checked the bowl twice.",
+    ),
+    "still waiting": (
+        "Nothing since {day}. Ira is looking at the bowl.",
+        "Ira remembers {day}. There was food on {day}.",
+        "Ira has started to look at the houseplants.",
+        "Khide peyeche. Nothing since {day}.",
+    ),
+    "starving": (
+        "{gone}. Ira has never been fed in her life.",
+        "{gone}. Ira is telling the neighbours.",
+        "{gone}. Even one small commit would do.",
+        "{gone}. Ira is writing her will. You are not in it.",
+    ),
+    "asleep": (
+        "Ira is asleep. She had {n} for dinner.",
+        "Shhh. Ira ghumacche. {n} was a lot.",
+        "Ira is dreaming about tomorrow's commits.",
+        "Go to bed. Ira did, after {n}.",
+    ),
+    "asleep hungry": (
+        "Ira is asleep. She went to bed hungry.",
+        "Ira ghumacche. She is dreaming of food.",
+    ),
+    "busy": (  # "she won't let me work"
+        "Kaj korte dicchena :')\n{n} is enough for one day.",
+        "{n}? Ar na. Ira is the keyboard now.",
+        "Ira has reviewed {n} and closed the laptop.",
+        "Kaj korte dicchena :')\nIra typed the last one herself.",
+    ),
+}
 
 
 def phase_of(hour):
@@ -31,35 +119,65 @@ def commits(count):
     return f"{count:,} commit" + ("" if count == 1 else "s")
 
 
-def look_in_on_ira(days, now):
+def things_to_do(phase, kind):
+    """What a fed Ira might get up to, given the light and the weather."""
+    choices = ["eating", "watching", "grooming"]
+    if phase != "night":
+        choices.append("napping")
+        if kind in ("clear", "cloudy"):
+            choices.append("playing")
+    return choices
+
+
+def outside(phase, kind):
+    """What there is to see through the window."""
+    if kind in ("rain", "storm"):
+        return "rain"
+    if kind == "fog":
+        return "fog"
+    return "gecko" if phase == "night" else "birds"
+
+
+def look_in_on_ira(days, now, weather=Weather()):
     """days maps date to contribution count; now is any timezone-aware datetime."""
     now = now.astimezone(DHAKA)
     today = now.date()
     phase = phase_of(now.hour)
+    # Goes up by one every hour, and by 7 from day to day, so that she neither
+    # repeats herself hour after hour nor keeps a fixed timetable.
+    turn = today.toordinal() * 7 + now.hour
     ate_today = days.get(today, 0)
     ate_yesterday = days.get(today - timedelta(days=1), 0)
     fed_on = max((d for d, n in days.items() if n and d <= today), default=None)
     idle = (today - fed_on).days if fed_on else None
     fill = min((ate_today or ate_yesterday / 2) / FULL_BOWL, 1.0)
+    meal = ate_today
 
     if now.hour < 7:
-        if ate_yesterday or ate_today:
-            meal = f"She had {commits(ate_yesterday or ate_today)} for dinner."
-        else:
-            meal = "She went to bed hungry."
-        return Ira("asleep", phase, f"Ira is asleep. {meal}", fill)
-    if ate_today >= TOO_MANY:
-        # "She won't let me work."
-        caption = f"Kaj korte dicchena :')\n{commits(ate_today)} is enough for one day."
-        return Ira("busy", phase, caption, fill)
-    if ate_today:
-        return Ira("fed", phase, f"Ira has eaten {commits(ate_today)} today.", fill)
-    if idle == 1:
-        return Ira("waiting", phase, f"{commits(ate_yesterday)} yesterday. Ira would like today's.", fill)
-    if idle is not None and idle < STARVING_AFTER:
-        return Ira("waiting", phase, f"Nothing since {fed_on:%A}. Ira is looking at the bowl.", 0.0)
-    gone = f"{idle} days" if idle else "A whole year"
-    return Ira("starving", phase, f"{gone}. Ira has never been fed in her life.", 0.0)
+        mood, activity = "asleep", "sleeping"
+        meal = ate_yesterday or ate_today
+        topic = "asleep" if meal else "asleep hungry"
+    elif ate_today >= TOO_MANY:
+        mood, activity, topic = "busy", "keyboard", "busy"
+    elif ate_today:
+        choices = things_to_do(phase, weather.kind)
+        mood, activity = "fed", choices[turn % len(choices)]
+        topic = outside(phase, weather.kind) if activity == "watching" else activity
+        turn //= len(choices)
+    elif idle is not None and idle < STARVING_AFTER:
+        mood, activity = "waiting", "sitting"
+        meal = ate_yesterday
+        topic = "waiting" if idle == 1 else "still waiting"
+    else:
+        mood, activity, topic = "starving", "crying", "starving"
+
+    lines = CAPTIONS[topic]
+    caption = lines[turn % len(lines)].format(
+        n=commits(meal),
+        day=f"{fed_on:%A}" if fed_on else "",
+        gone=f"{idle} days" if idle else "A whole year",
+    )
+    return Ira(mood, activity, phase, now.hour, caption, fill)
 
 
 def parse_calendar(payload):
