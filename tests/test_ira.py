@@ -65,7 +65,24 @@ class Mood(unittest.TestCase):
         self.assertTrue(any("23 commits" in c for c in nights))
 
     def test_every_hour_has_a_palette(self):
-        self.assertEqual({phase_of(h) for h in range(24)}, set(PALETTES))
+        for month in range(1, 13):
+            hours = [datetime(2026, month, 15, h, 7, tzinfo=DHAKA) for h in range(24)]
+            self.assertEqual({phase_of(t) for t in hours}, set(PALETTES))
+
+    def test_the_sky_follows_the_real_sun(self):
+        expected = {
+            (12, 27, 5, 7): "night",  # winter sunrise is about 6:40
+            (12, 27, 6, 45): "dawn",
+            (12, 27, 9, 0): "day",
+            (12, 27, 17, 20): "dusk",
+            (12, 27, 18, 7): "night",
+            (6, 21, 5, 7): "dawn",  # summer sunrise is about 5:10
+            (6, 21, 17, 0): "day",
+            (6, 21, 18, 45): "dusk",
+        }
+        for when, phase in expected.items():
+            with self.subTest(when=when):
+                self.assertEqual(phase_of(datetime(2026, *when, tzinfo=DHAKA)), phase)
 
 
 class Activities(unittest.TestCase):
