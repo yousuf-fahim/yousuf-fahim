@@ -1,14 +1,15 @@
 """Ira, a white Turkish Angora, drawn from her photos: round face, short wide-set
-ears, a mane, thick paws, a brush of a tail, and the silver bell from her kitten days.
+ears, a mane, thick paws, a brush of a tail, and the collar and
+silver bell from her kitten days.
 
 Every pose is drawn around its own origin: x=0 is her centre and y=0 is the
 surface she is on, with negative y going up.
 """
 
-from .fur import brush, fluff, mirrored, strands
+from .fur import TIP, brush, mirrored, soft
 
-EDGE = "#a596ad"
-SOFT = "#d9d0e0"
+EDGE = "#ab9db3"
+SOFT = "#ddd4e3"
 INK = "#5b444c"
 
 EYE = "M-15,4 C-12,-10 -3,-16 6,-14.5 C14,-13 18,-4 16.5,3 C14.5,12.5 6,16.5 -1,15 C-8,13.5 -12,9 -15,4Z"
@@ -39,9 +40,9 @@ def _shadow(cx, rx, ry=11):
     return f'<ellipse cx="{cx}" cy="0" rx="{rx}" ry="{ry}" fill="url(#shadow)"/>'
 
 
-def tail(spines, width, seconds, locks=34):
+def tail(spines, width, seconds):
     """The first spine is the resting shape; she sweeps through the others and back."""
-    frames = [brush(spine, width, locks) for spine in spines]
+    frames = [brush(spine, width) for spine in spines]
     loop = []
     for frame in frames[1:]:
         loop += [frames[0], frame]
@@ -56,11 +57,11 @@ def tail(spines, width, seconds, locks=34):
 
 
 def _ear():
-    outer = [(-64, -18, 2), (-70, -52, 3), (-62, -88, 1), (-40, -74, 2), (-16, -48, 1), (-36, -24, 0)]
-    wisps = "M-58,-26 Q-60,-50 -53,-66 Q-51,-54 -47,-48 Q-45,-58 -40,-64 Q-40,-52 -36,-47 Q-33,-52 -29,-54 Q-29,-44 -22,-38 L-40,-20Z"
+    outer = [(-66, -16), (-73, -50), (-65, -89, TIP), (-39, -73), (-14, -46), (-36, -22)]
+    wisps = "M-60,-24 C-63,-42 -61,-54 -55,-65 C-54,-55 -51,-50 -46,-46 C-46,-54 -43,-59 -38,-63 C-38,-52 -34,-46 -22,-40 L-40,-18Z"
     return (
-        f"{_fur(fluff(outer, 18, 3))}"
-        '<path d="M-61,-34 C-65,-54 -63,-68 -59,-77 C-46,-69 -34,-57 -26,-46Z" fill="url(#pink)"/>'
+        f"{_fur(soft(outer))}"
+        '<path d="M-62,-32 C-67,-52 -65,-66 -61,-77 C-47,-69 -35,-58 -26,-46Z" fill="url(#pink)"/>'
         f'<path d="{wisps}" fill="#fffdfb"/>'
     )
 
@@ -92,15 +93,15 @@ def _eyes(eyes):
 
 def head(eyes="open"):
     skull = mirrored(
-        [(0, -53, 2), (-32, -50, 3), (-61, -32, 4), (-77, -4, 6), (-80, 20, 11), (-62, 40, 11), (-30, 49, 5), (0, 51, 2)]
+        [(0, -57), (-32, -52), (-60, -35), (-76, -8), (-80, 12), (-91, 30, TIP), (-75, 30), (-79, 47, TIP), (-59, 42), (-30, 50), (0, 53)]
     )
     mouth = "M0,25 V29 M-10,30 C-8,35.5 -1,35.5 0,29 C1,35.5 8,35.5 10,30"
     if eyes == "sad":
         mouth = "M0,25 V30 M-8,35 C-5,30.5 5,30.5 8,35"
     ear = _ear()
     return f"""<g class="ear">{ear}</g><g transform="scale(-1,1)"><g class="ear late">{ear}</g></g>
-{_fur(fluff(skull, 46, 8), "url(#face)")}
-{_hairs("M-9,-46 q2,9 5,14 M0,-48 q0,9 0,15 M9,-46 q-2,9 -5,14 M-60,10 q-3,10 -9,16 M-52,24 q-3,8 -9,13 M60,10 q3,10 9,16 M52,24 q3,8 9,13")}
+{_fur(soft(skull), "url(#face)")}
+{_hairs("M-9,-46 q2,9 5,14 M0,-48 q0,9 0,15 M9,-46 q-2,9 -5,14")}
 <ellipse cx="-42" cy="26" rx="15" ry="9" fill="url(#blush)"/><ellipse cx="42" cy="26" rx="15" ry="9" fill="url(#blush)"/>
 {_eyes(eyes)}
 <path d="M-23,31 C-22,42 -8,45 0,38 C8,45 22,42 23,31" fill="none" stroke="{SOFT}" stroke-width="2.4" stroke-linecap="round"/>
@@ -110,9 +111,18 @@ def head(eyes="open"):
 <path d="M-22,28 Q-56,20 -92,22 M-22,32 Q-58,31 -90,39 M-21,36 Q-50,42 -78,55 M22,28 Q56,20 92,22 M22,32 Q58,31 90,39 M21,36 Q50,42 78,55" fill="none" stroke="#8d7d92" stroke-width=".9" opacity=".8"/>"""
 
 
-def _bell(x, y):
-    return f"""<g transform="translate({x},{y})"><g class="bell"><circle cx="0" cy="8" r="8.5" fill="url(#silver)" stroke="#767d8c" stroke-width="1"/>
-<path d="M-8.3,9 H8.3 M0,10 V15" stroke="#5d6473" stroke-width="1.5" stroke-linecap="round"/><circle cx="0" cy="10.5" r="1.7" fill="#5d6473"/></g></g>"""
+def _mane():
+    """Her ruff, with the collar sunk into it and the bell hanging from its ring."""
+    ruff = mirrored(
+        [(0, -196), (-52, -182), (-76, -156), (-81, -134), (-69, -120, TIP), (-73, -103), (-62, -90), (-48, -95, TIP), (-46, -77), (-34, -68), (-21, -79, TIP), (-15, -61), (0, -52)]
+    )
+    band = "M-62,-164 C-44,-134 44,-134 62,-164"
+    return f"""{_fur(soft(ruff), "url(#mane)")}
+{_hairs("M-52,-128 q0,10 -4,17 M-34,-120 q1,11 -2,20 M-15,-112 q2,11 1,20 M52,-128 q0,10 4,17 M34,-120 q-1,11 2,20 M15,-112 q-2,11 -1,20")}
+<path d="{band}" fill="none" stroke="#5d5590" stroke-width="11"/><path d="{band}" fill="none" stroke="#8a80c2" stroke-width="8.6"/>
+<path d="{band}" transform="translate(0,-2)" fill="none" stroke="#b3abdf" stroke-width="1.6"/>
+<g transform="translate(0,-138)"><g class="bell"><circle cy="1.5" r="4" fill="none" stroke="#767d8c" stroke-width="2"/>
+<circle cy="13" r="9.5" fill="url(#silver)" stroke="#767d8c" stroke-width="1"/><path d="M-9.2,14 H9.2 M0,15 V20.5" stroke="#5d6473" stroke-width="1.6" stroke-linecap="round"/><circle cy="15.5" r="1.9" fill="#5d6473"/></g></g>"""
 
 
 def _toes(x, y=0):
@@ -120,57 +130,53 @@ def _toes(x, y=0):
 
 
 def sitting():
-    body = mirrored(
-        [(0, -170, 0), (-40, -155, 4), (-62, -118, 9), (-80, -84, 10), (-98, -48, 10), (-100, -20, 8), (-84, -2, 3), (-46, 0, 0), (0, 0, 0)]
-    )
-    leg = [(-22, -108, 0), (-40, -92, 0), (-39, -58, 6), (-37, -26, 6), (-43, -11, 2), (-37, 0, 0), (-20, 2, 0), (-4, 0, 0), (-1, -12, 1), (-5, -32, 3), (-4, -92, 0)]
-    mane = mirrored([(0, -196, 0), (-54, -178, 5), (-72, -150, 13), (-62, -120, 17), (-36, -96, 18), (0, -80, 22)])
-    foot = [(-44, -14, 1), (-62, -21, 3), (-84, -15, 2), (-92, -4, 0), (-72, 2, 0), (-46, 1, 0)]
-    limb = f"{_fur(fluff(leg, 30, 4))}{_toes(-21)}{_hairs('M-28,-60 q-2,12 -1,20 M-16,-48 q1,10 0,18 M-26,-30 q-1,6 0,10')}"
-    haunch = f"{_fur(fluff(foot, 14, 6))}{_toes(-72)}"
+    body = mirrored([(0, -170), (-42, -152), (-64, -116), (-82, -82), (-99, -48), (-102, -20), (-86, -2), (-46, 0), (0, 0)])
+    leg = [(-22, -108), (-40, -90), (-40, -55), (-39, -27), (-46, -11), (-37, 1), (-20, 2), (-5, 1), (-1, -11), (-5, -32), (-4, -90)]
+    foot = [(-44, -14), (-62, -22), (-84, -17), (-94, -5), (-74, 2), (-46, 1)]
+    limb = f"{_fur(soft(leg))}{_toes(-21)}"
+    haunch = f"{_fur(soft(foot))}{_toes(-74)}"
     return f"""{_shadow(20, 160)}
-{tail([[(60, -16), (150, 10), (206, -44), (178, -142)], [(60, -16), (156, 14), (232, -30), (226, -128)], [(60, -16), (146, 8), (178, -62), (128, -140)]], 31, 7)}
-<g class="breathe">{_fur(fluff(body, 58, 2))}{_hairs(strands((-72, -52, 20, 36), 12, 15, 3) + strands((72, -52, 20, 36), 12, 15, 4))}
+{tail([[(60, -16), (150, 10), (206, -44), (178, -150)], [(60, -16), (156, 14), (232, -30), (226, -136)], [(60, -16), (146, 8), (178, -62), (128, -148)]], 31, 7)}
+<g class="breathe">{_fur(soft(body))}{_hairs("M-66,-82 C-78,-62 -82,-44 -78,-30 M66,-82 C78,-62 82,-44 78,-30 M-90,-34 q-1,9 3,16 M90,-34 q1,9 -3,16")}
 {haunch}<g transform="scale(-1,1)">{haunch}</g>
 <path d="M-34,-90 H34 L30,-4 H-30Z" fill="#ebe4ef"/>
 <g transform="scale(-1,1)">{limb}</g><g class="paw">{limb}</g>
-{_fur(fluff(mane, 38, 7), "url(#mane)")}{_hairs(strands((0, -122, 44, 26), 24, 19, 9))}{_bell(0, -141)}</g>
+{_mane()}</g>
 <g transform="translate(0,-203) scale(1.12)"><g class="nod">{head()}</g></g>"""
 
 
 def lounging():
     """Stretched across the keyboard, exactly as photographed: kaj korte dicchena."""
-    body = [(-104, -128, 5), (-122, -84, 11), (-116, -36, 9), (-98, -2, 2), (0, 0, 0), (120, 0, 0), (180, -6, 3), (200, -42, 9), (184, -80, 8), (130, -100, 6), (60, -100, 7), (0, -110, 7), (-40, -136, 4)]
-    leg = [(-60, -44, 3), (-118, -44, 6), (-162, -40, 5), (-190, -34, 2), (-200, -20, 0), (-188, -9, 0), (-150, -8, 3), (-100, -4, 4), (-50, -4, 0)]
-    near = [(-50, -34, 2), (-100, -32, 6), (-140, -29, 4), (-164, -24, 2), (-172, -10, 0), (-160, 0, 0), (-120, 1, 2), (-50, 0, 0)]
-    mane = [(-76, -184, 0), (-128, -164, 5), (-144, -134, 13), (-134, -98, 17), (-108, -70, 18), (-74, -58, 20), (-40, -72, 18), (-14, -102, 16), (-8, -138, 12), (-24, -166, 5)]
+    body = [(-104, -128), (-120, -84), (-116, -36), (-98, -2), (0, 0), (120, 0), (180, -4), (203, -40), (187, -80), (130, -102), (60, -100), (0, -108), (-40, -136)]
+    leg = [(-60, -46), (-118, -45), (-162, -42), (-192, -36), (-203, -21), (-188, -9), (-150, -8), (-100, -4), (-50, -4)]
+    near = [(-50, -36), (-100, -34), (-140, -31), (-166, -26), (-175, -11), (-160, 1), (-120, 1), (-50, 0)]
     haunch = "M104,-4 C84,-36 104,-78 150,-80"
     return f"""{_shadow(20, 230)}
 {tail([[(178, -26), (246, -10), (262, -70), (222, -126)], [(178, -26), (252, -4), (286, -52), (268, -116)], [(178, -26), (240, -14), (236, -84), (184, -128)]], 28, 5)}
-<g class="breathe">{_fur(fluff(body, 66, 2))}{_hairs(strands((60, -60, 100, 32), 34, 17, 3) + haunch)}
+<g class="breathe">{_fur(soft(body))}{_hairs(haunch + " M20,-84 q8,8 18,10 M52,-78 q8,8 18,10 M74,-52 q8,7 16,8 M168,-58 q8,8 9,18")}
 <path d="M96,1 C92,-16 120,-20 142,-16 C154,-13 154,1 146,1Z" fill="#fffdfb" class="fur"/>{_toes(108)}
-<g class="tap">{_fur(fluff(leg, 30, 4))}{_toes(-186, -11)}</g><g class="tap late">{_fur(fluff(near, 28, 5))}{_toes(-159)}</g>
-{_fur(fluff(mane, 40, 7), "url(#mane)")}{_hairs(strands((-76, -102, 42, 26), 24, 19, 9))}{_bell(-76, -126)}</g>
+<g class="tap">{_fur(soft(leg))}{_toes(-186, -11)}</g><g class="tap late">{_fur(soft(near))}{_toes(-159)}</g>
+<g transform="translate(-76,19)">{_mane()}</g></g>
 <g transform="translate(-76,-184) scale(1.06)"><g class="nod">{head()}</g></g>"""
 
 
 def starving():
     """Flat out, chin on the sill, tail hung over the edge."""
-    body = [(-20, -40, 0), (10, -92, 6), (70, -106, 8), (130, -96, 8), (178, -60, 10), (190, -20, 8), (170, 0, 2), (60, 0, 0), (0, 0, 0)]
-    paw = [(-46, -36, 2), (-88, -35, 5), (-114, -25, 3), (-122, -8, 0), (-108, 2, 0), (-68, 2, 2), (-44, -2, 0)]
-    limb = f"{_fur(fluff(paw, 22, 4))}{_toes(-107)}"
+    body = [(-20, -40), (10, -92), (70, -108), (130, -99), (178, -64), (193, -20), (170, 0), (60, 0), (0, 0)]
+    paw = [(-46, -37), (-88, -36), (-114, -27), (-124, -9), (-108, 2), (-68, 2), (-44, -2)]
+    limb = f"{_fur(soft(paw))}{_toes(-107)}"
     return f"""{_shadow(30, 200)}
-<g class="breathe sigh">{_fur(fluff(body, 48, 2))}{_hairs(strands((108, -58, 56, 30), 24, 17, 3) + "M100,-4 C82,-32 100,-66 138,-68")}
+<g class="breathe sigh">{_fur(soft(body))}{_hairs("M100,-4 C82,-32 100,-66 138,-68 M84,-88 q9,7 19,8 M118,-86 q9,7 17,11")}
 <path d="M92,1 C88,-16 116,-20 138,-16 C150,-13 150,1 142,1Z" fill="#fffdfb" class="fur"/>{_toes(104)}</g>
-{tail([[(168, -20), (216, -26), (208, 20), (204, 58)], [(168, -20), (218, -26), (222, 20), (232, 52)], [(168, -20), (214, -26), (196, 20), (182, 56)]], 19, 6, 26)}
+{tail([[(168, -20), (216, -26), (208, 20), (204, 58)], [(168, -20), (218, -26), (222, 20), (232, 52)], [(168, -20), (214, -26), (196, 20), (182, 56)]], 19, 6)}
 {limb}<g transform="scale(-1,1)">{limb}</g>
 <g transform="translate(0,-49)">{head("sad")}</g>"""
 
 
 def sleeping():
     """Curled up with the brush of her tail pulled round to her nose."""
-    body = [(-120, -30, 8), (-104, -80, 9), (-40, -116, 8), (30, -122, 8), (102, -100, 9), (146, -52, 10), (142, -12, 6), (112, 0, 0), (0, 0, 0), (-92, 0, 0)]
+    body = [(-122, -30), (-106, -80), (-40, -118), (30, -125), (102, -104), (148, -56), (146, -12), (112, 0), (0, 0), (-92, 0)]
     return f"""{_shadow(10, 180)}
-<g class="breathe sigh">{_fur(fluff(body, 60, 2))}{_hairs(strands((66, -72, 60, 30), 30, 17, 3) + "M50,-30 C36,-62 62,-92 104,-84")}</g>
+<g class="breathe sigh">{_fur(soft(body))}{_hairs("M50,-30 C36,-62 62,-92 104,-84 M22,-104 q9,6 14,14 M46,-108 q9,6 14,13")}</g>
 <g transform="translate(-54,-52) rotate(-8)">{head("closed")}</g>
 {tail([[(132, -44), (156, 4), (40, -16), (-40, -13)], [(132, -44), (156, 4), (44, -18), (-36, -21)]], 21, 6)}"""

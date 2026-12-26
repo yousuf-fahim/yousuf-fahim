@@ -1,6 +1,6 @@
 <img src="https://raw.githubusercontent.com/yousuf-fahim/yousuf-fahim/output/ira.svg" width="100%" alt="Ira, a white Turkish Angora cat with amber eyes, on a windowsill in Dhaka with her food bowl">
 
-This is Ira. She lives on my commits, and the sky behind her is the one over Dhaka right now.
+This is Ira. She lives on my commits, and the sky and weather behind her are what Dhaka has right now.
 
 I'm Fahim. I feed her by building learning platforms, mostly for teachers and students in Bangladesh, and by poking at neural networks:
 
@@ -10,4 +10,4 @@ I'm Fahim. I feed her by building learning platforms, mostly for teachers and st
 
 Most of what she eats is in private repos. The rest of the story is at [fahim.faisolutions.net](https://fahim.faisolutions.net/about).
 
-<sub>Ira is drawn in plain SVG by [a small Python script](ira) and redrawn every hour. If I stop committing, she will let you know. If I commit too much, she lies on the keyboard.</sub>
+<sub>Ira is drawn in plain SVG by [a small Python script](ira) and redrawn every hour. If I stop committing, she will let you know. If I commit too much, she lies on the keyboard. Weather by [Open-Meteo](https://open-meteo.com/).</sub>

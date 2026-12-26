@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .feeding import look_in_on_ira, now, parse_calendar
 from .scene import render
+from .weather import fetch_weather
 
 QUERY = """query($login:String!){user(login:$login){contributionsCollection{
 contributionCalendar{weeks{contributionDays{date contributionCount}}}}}}"""
@@ -28,9 +29,10 @@ def main():
         sys.exit(__doc__)
     login, output = sys.argv[1], Path(sys.argv[2])
     ira = look_in_on_ira(fetch(login, os.environ["GITHUB_TOKEN"]), now())
+    weather = fetch_weather()
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(render(ira.mood, ira.phase, ira.caption, ira.fill), encoding="utf-8")
-    print(ira)
+    output.write_text(render(ira.mood, ira.phase, ira.caption, ira.fill, weather), encoding="utf-8")
+    print(ira, weather)
 
 
 if __name__ == "__main__":

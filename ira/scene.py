@@ -4,8 +4,9 @@ import random
 from html import escape
 
 from . import cat
+from .weather import Weather
 
-WIDTH, HEIGHT = 840, 460
+WIDTH, HEIGHT = 840, 486
 SILL = 372
 
 # sky top, sky bottom, far roofs, near roofs, wall
@@ -33,6 +34,12 @@ STYLE = f"""
 .nod{{transform-origin:0 40px;animation:tilt 8s ease-in-out infinite}}
 .tap{{transform-origin:-60px -20px;animation:tap 1.1s ease-in-out infinite}}
 .key,.z{{opacity:0;animation:rise 4.4s ease-out infinite}}
+.fall{{animation:fall .75s linear infinite}}
+.slow{{animation-duration:1.15s}}
+.run{{animation:run 7s ease-in infinite;opacity:0}}
+.flash{{opacity:0;animation:flash 9s infinite}}
+.drift{{animation:drift 26s ease-in-out infinite alternate}}
+.back{{animation-duration:37s;animation-direction:alternate-reverse}}
 .wing{{animation:flap .22s ease-in-out infinite alternate}}
 .chase .nod{{animation:chase-nod {CHASE}s ease-in-out infinite}}
 .chase .gaze{{animation:chase-gaze {CHASE}s ease-in-out infinite}}
@@ -49,28 +56,90 @@ STYLE = f"""
 @keyframes tilt{{0%,30%,100%{{transform:rotate(0)}}45%,75%{{transform:rotate(-6deg)}}}}
 @keyframes tap{{0%,55%,100%{{transform:rotate(0)}}28%{{transform:rotate(5deg)}}}}
 @keyframes rise{{0%{{opacity:0;transform:translate(0,8px)}}25%{{opacity:.95}}100%{{opacity:0;transform:translate(10px,-46px)}}}}
+@keyframes fall{{from{{transform:translate(0,0)}}to{{transform:translate(-60px,340px)}}}}
+@keyframes run{{0%{{opacity:0;transform:translate(0,0)}}15%{{opacity:.9;transform:translate(0,4px)}}40%{{transform:translate(1px,30px)}}55%{{transform:translate(-1px,42px)}}90%{{opacity:.8}}100%{{opacity:0;transform:translate(0,190px)}}}}
+@keyframes flash{{0%,61%,63.5%,66%,100%{{opacity:0}}62%{{opacity:.75}}64.5%{{opacity:.5}}}}
+@keyframes drift{{from{{transform:translateX(-26px)}}to{{transform:translateX(34px)}}}}
 @keyframes flap{{to{{transform:scaleX(.25)}}}}
 @keyframes chase-gaze{{0%,8%,88%,100%{{transform:translate(0,0)}}16%{{transform:translate(-4px,-3px)}}30%{{transform:translate(-4px,0)}}42%,58%{{transform:translate(-4px,3.5px)}}74%{{transform:translate(-2px,-4px)}}}}
 @keyframes chase-nod{{0%,8%,90%,100%{{transform:rotate(0)}}18%{{transform:rotate(-4deg)}}42%,56%{{transform:rotate(-8deg)}}74%{{transform:rotate(3deg)}}}}
 @keyframes bat{{0%,40%,62%,100%{{transform:rotate(0)}}45%{{transform:translate(-26px,4px) rotate(98deg)}}48%{{transform:translate(-22px,4px) rotate(74deg)}}51%{{transform:translate(-28px,4px) rotate(104deg)}}55%{{transform:translate(-22px,4px) rotate(78deg)}}}}
 @keyframes beg{{0%,45%{{transform:translate(-4px,3.5px)}}52%,90%{{transform:translate(0,0)}}100%{{transform:translate(-4px,3.5px)}}}}
 @keyframes beg-nod{{0%,45%,100%{{transform:rotate(-5deg)}}54%,90%{{transform:rotate(6deg)}}}}
-@media (prefers-reduced-motion:reduce){{*{{animation:none!important}}.moving,.butterfly{{display:none}}.still{{display:inline}}.z,.key{{opacity:.8}}}}
+@media (prefers-reduced-motion:reduce){{*{{animation:none!important}}.moving,.visitor{{display:none}}.still{{display:inline}}.z,.key,.run{{opacity:.8}}}}
 """
 
 
-def _sky(phase):
-    if phase == "night":
+def _cloud(x, y, size, tone, opacity, name="drift"):
+    return (
+        f'<g class="{name}"><path transform="translate({x},{y}) scale({size})" fill="{tone}" opacity="{opacity}" '
+        'd="M0,40 C-14,38 -12,22 2,22 C6,2 32,-2 42,12 C54,-4 82,2 84,20 C100,18 106,34 96,40Z"/></g>'
+    )
+
+
+def _sky(phase, kind):
+    """Sun or moon, then as much cloud as Dhaka has right now."""
+    out = ""
+    if phase == "night" and kind in ("clear", "cloudy"):
         stars = [(130, 70, 1.6), (210, 120, 1.2), (330, 62, 1.8), (384, 130, 1.2), (560, 58, 1.4), (705, 84, 1.8), (742, 150, 1.2), (92, 160, 1.2)]
-        dots = "".join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="#f4ecd2"/>' for x, y, r in stars)
-        return dots + '<path d="M262,78 a30,30 0 1 0 26,44 a24,24 0 0 1 -26,-44Z" fill="#f4ecd2"/>'
-    if phase == "day":
-        return (
-            '<g fill="#fff" opacity=".75"><path d="M120,132 c4,-20 30,-24 40,-10 c12,-16 40,-10 42,8 c16,-2 22,14 12,20 h-96 c-14,-2 -12,-18 2,-18Z"/>'
-            '<path d="M652,92 c4,-14 24,-16 30,-6 c10,-10 28,-4 28,8 c12,0 14,12 6,15 h-66 c-10,-2 -8,-15 2,-17Z"/></g>'
+        out += "".join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="#f4ecd2"/>' for x, y, r in stars)
+        out += '<path d="M262,78 a30,30 0 1 0 26,44 a24,24 0 0 1 -26,-44Z" fill="#f4ecd2"/>'
+    elif phase == "day" and kind in ("clear", "cloudy"):
+        out += '<circle cx="118" cy="92" r="46" fill="#fff3c4" opacity=".35"/><circle cx="118" cy="92" r="29" fill="#ffe9a3"/>'
+    elif phase in ("dawn", "dusk") and kind != "storm":
+        out += f'<circle cx="236" cy="{226 if phase == "dawn" else 236}" r="34" fill="#fbe3b0" opacity="{1 if kind in ("clear", "cloudy") else 0.45}"/>'
+    if kind in ("overcast", "rain", "storm"):
+        grey = {"overcast": 0.34, "rain": 0.5, "storm": 0.66}[kind]
+        out += f'<rect x="60" y="34" width="720" height="340" fill="{"#161a2c" if phase == "night" else "#66707f"}" opacity="{grey}"/>'
+    dark = kind in ("rain", "storm")
+    tone = ("#39415f" if dark else "#56608a") if phase == "night" else ("#8d95a3" if dark else "#ffffff")
+    places = [(120, 92, 1.05)] if phase != "day" else [(150, 104, 1.05)]
+    if kind != "clear":
+        places += [(300, 60, 0.9), (640, 62, 0.95)]
+    if kind in ("overcast", "rain", "storm"):
+        places += [(40, 34, 1.5), (220, 24, 1.7), (430, 28, 1.6), (590, 20, 1.8), (510, 74, 1.1)]
+    elif phase == "day":
+        places += [(650, 74, 0.75)]
+    if kind == "clear" and phase != "day":
+        places = []
+    for i, (x, y, size) in enumerate(places):
+        out += _cloud(x, y, size, tone, 0.75, "drift back" if i % 2 else "drift")
+    return out
+
+
+def _outside(kind, phase):
+    """Whatever is falling or hanging in the air, between the rooftops and the glass."""
+    rng = random.Random(11)
+    if kind == "fog":
+        tone = "#8a93b4" if phase == "night" else "#f4f2ee"
+        banks = "".join(
+            f'<g class="{"drift back" if i % 2 else "drift"}"><ellipse cx="{x}" cy="{y}" rx="{rx}" ry="34" fill="url(#mist)"/></g>'
+            for i, (x, y, rx) in enumerate([(200, 250, 330), (600, 230, 340), (380, 300, 420), (700, 320, 300), (120, 335, 300)])
         )
-    y = 226 if phase == "dawn" else 236
-    return f'<circle cx="236" cy="{y}" r="34" fill="#fbe3b0"/>'
+        return (
+            f'<radialGradient id="mist"><stop offset="0" stop-color="{tone}" stop-opacity=".9"/><stop offset="1" stop-color="{tone}" stop-opacity="0"/></radialGradient>'
+            f'<rect x="60" y="34" width="720" height="340" fill="{tone}" opacity=".34"/>{banks}'
+        )
+    if kind not in ("rain", "storm"):
+        return ""
+    shade = 0.22 if kind == "rain" else 0.36
+    out = f'<rect x="60" y="34" width="720" height="340" fill="#3b4358" opacity="{shade}"/>'
+    for layer, (name, count, length, width) in enumerate((("fall slow", 34, 14, 1.2), ("fall", 30 if kind == "rain" else 48, 24, 1.8))):
+        drops = ""
+        for _ in range(count):
+            x, y = rng.uniform(60, 850), rng.uniform(34, 374)
+            for lift in (0, 340):
+                drops += f"M{x + lift * 60 / 340:.0f},{y - lift:.0f}l{-length * 0.176:.1f},{length}"
+        out += f'<g class="{name}"><path d="{drops}" stroke="#dce9f5" stroke-width="{width}" stroke-linecap="round" opacity="{0.4 + 0.2 * layer}"/></g>'
+    for i in range(11):
+        x, y = rng.choice((rng.uniform(70, 400), rng.uniform(640, 770))), rng.uniform(44, 210)
+        out += f'<path class="run" style="animation-delay:{-i * 0.9:.1f}s" d="M{x:.0f},{y:.0f}q-4,7 0,10q4,-3 0,-10Z" fill="#eef6fc" stroke="#9fb4c8" stroke-width=".7"/>'
+    if kind == "storm":
+        out += (
+            '<g class="flash"><rect x="60" y="34" width="720" height="340" fill="#e9ecff" opacity=".55"/>'
+            '<path d="M262,70 L236,140 H256 L232,212 L286,124 H264 L288,70Z" fill="#fff6c9"/></g>'
+        )
+    return out
 
 
 def _roofs(far, near, phase):
@@ -133,12 +202,19 @@ def _butterfly():
     wing = '<path d="M0,0 C4,-13 17,-14 16,-5 C15,1 6,2 0,1 C7,3 12,8 8,12 C4,14 0,7 0,2Z" fill="#e2703a" stroke="#8c3d1f" stroke-width="1"/>'
     # Drifts in from the left, dips within reach of her paw, then escapes.
     path = "M40,120 C120,60 220,210 300,150 S380,230 404,268 S420,250 408,272 S440,110 380,70 S160,20 -60,60"
-    return f"""<g class="butterfly" opacity="0"><animate attributeName="opacity" dur="{CHASE}s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.08;.84;.9;1"/>
+    return f"""<g class="visitor" opacity="0"><animate attributeName="opacity" dur="{CHASE}s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.08;.84;.9;1"/>
 <animateMotion dur="{CHASE}s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;.42;.46;1;1" keyTimes="0;.04;.43;.54;.9;1" path="{path}"/>
 <g transform="rotate(18)"><g class="wing">{wing}</g><g transform="scale(-1,1)"><g class="wing">{wing}</g></g><path d="M0,-5 V8" stroke="#4a2a20" stroke-width="2.4" stroke-linecap="round"/></g></g>"""
 
 
-def _pose(mood):
+def _raindrop():
+    """On wet days there is no butterfly, so she hunts a drop running down the glass."""
+    return f"""<g class="visitor" opacity="0"><animate attributeName="opacity" dur="{CHASE}s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.08;.66;.7;1"/>
+<animateMotion dur="{CHASE}s" repeatCount="indefinite" calcMode="linear" keyPoints="0;.05;.3;.62;.7;1;1" keyTimes="0;.12;.3;.43;.54;.7;1" path="M396,60 C404,130 392,200 402,270 S398,330 400,366"/>
+<path d="M0,-11 C-3,-4 -8,0 -8,5 C-8,14 8,14 8,5 C8,0 3,-4 0,-11Z" fill="#d6ebf7" stroke="#6f93ad" stroke-width="1.3"/><path d="M-4,5 q0,4 4,5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></g>"""
+
+
+def _pose(mood, wet):
     def place(x, scale, markup, name=""):
         return f'<g class="{name}" transform="translate({x},{SILL + 8}) scale({scale})">{markup}</g>'
 
@@ -150,26 +226,27 @@ def _pose(mood):
         return _keyboard() + place(520, 0.92, cat.lounging(), "type") + _floating("key", "jkl;;", 262, 322, "#fffaf0")
     if mood == "waiting":
         return place(510, 0.98, cat.sitting(), "beg")
-    return place(530, 0.98, cat.sitting(), "chase") + _butterfly()
+    return place(530, 0.98, cat.sitting(), "chase") + (_raindrop() if wet else _butterfly())
 
 
-def render(mood, phase, caption, fill=0.0):
+def render(mood, phase, caption, fill=0.0, weather=Weather()):
     top, bottom, far, near, wall = PALETTES[phase]
     bowl_x = {"waiting": 318, "busy": 150}.get(mood, 212)
     text = "#fdf6e6" if phase == "night" else "#4a3b42"
     safe = escape(caption)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" role="img" aria-labelledby="t">
-<title id="t">Ira, a white Turkish Angora cat with amber eyes, on a windowsill. {safe}</title>
-<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient>{cat.DEFS}<linearGradient id="glaze" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4b968a"/><stop offset=".5" stop-color="#38796f"/><stop offset="1" stop-color="#255a53"/></linearGradient></defs>
+<title id="t">Ira, a white Turkish Angora cat with amber eyes, on a windowsill. {safe} {escape(weather.label)}</title>
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient>{cat.DEFS}<clipPath id="glass"><rect x="60" y="34" width="720" height="340"/></clipPath><linearGradient id="glaze" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4b968a"/><stop offset=".5" stop-color="#38796f"/><stop offset="1" stop-color="#255a53"/></linearGradient></defs>
 <style>{STYLE}</style>
 <rect width="{WIDTH}" height="{HEIGHT}" rx="14" fill="{wall}"/>
 <rect x="48" y="22" width="744" height="352" rx="4" fill="#fbf5ea"/>
 <rect x="60" y="34" width="720" height="340" fill="url(#sky)"/>
-{_sky(phase)}{_roofs(far, near, phase)}
+<g clip-path="url(#glass)">{_sky(phase, weather.kind)}{_roofs(far, near, phase)}{_outside(weather.kind, phase)}</g>
 <rect x="414" y="34" width="10" height="338" fill="#fbf5ea"/>
 <rect x="24" y="{SILL - 6}" width="792" height="26" rx="4" fill="#fbf5ea"/>
 <rect x="24" y="{SILL + 14}" width="792" height="8" rx="3" fill="#cdbfb0"/>
-{_bowl(fill, bowl_x)}{_pose(mood)}
-<text x="44" y="436" font-family="Georgia,'Times New Roman',serif" font-style="italic" font-size="23" fill="{text}">{safe}</text>
+{_bowl(fill, bowl_x)}{_pose(mood, weather.kind in ("rain", "storm"))}
+<text x="44" y="434" font-family="Georgia,'Times New Roman',serif" font-style="italic" font-size="23" fill="{text}">{safe}</text>
+<text x="44" y="463" font-family="Georgia,'Times New Roman',serif" font-size="16" fill="{text}" opacity=".75">{escape(weather.label)}</text>
 </svg>
 """

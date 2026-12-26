@@ -2,10 +2,12 @@ import re
 import unittest
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
+from unittest.mock import patch
 
 from ira.feeding import DHAKA, look_in_on_ira, parse_calendar, phase_of
 from ira.fur import brush
 from ira.scene import PALETTES, render
+from ira.weather import Weather, fetch_weather, parse_weather
 
 TODAY = date(2026, 12, 27)  # a Sunday
 NOON = datetime(2026, 12, 27, 12, tzinfo=DHAKA)
@@ -77,6 +79,33 @@ class Drawing(unittest.TestCase):
                     ET.fromstring(svg)
                     self.assertNotIn("<script", svg)
                     self.assertNotIn("nan", svg)
+
+
+class Sky(unittest.TestCase):
+    def test_weather_codes(self):
+        expected = {0: "clear", 2: "cloudy", 3: "overcast", 45: "fog", 53: "rain", 65: "rain", 81: "rain", 95: "storm"}
+        for code, kind in expected.items():
+            with self.subTest(code=code):
+                self.assertEqual(parse_weather({"current": {"weather_code": code, "temperature_2m": 24.6}}).kind, kind)
+
+    def test_label(self):
+        weather = parse_weather({"current": {"weather_code": 61, "temperature_2m": 24.6}})
+        self.assertEqual(weather.label, "25°C in Dhaka, rain")
+
+    def test_ira_survives_a_broken_forecast(self):
+        with patch("urllib.request.urlopen", side_effect=OSError("down")):
+            self.assertEqual(fetch_weather(), Weather())
+
+    def test_every_weather_draws(self):
+        for kind in ("clear", "cloudy", "overcast", "fog", "rain", "storm"):
+            for phase in PALETTES:
+                with self.subTest(kind=kind, phase=phase):
+                    ET.fromstring(render("fed", phase, "x", 1, Weather(kind, "<25°C>")))
+
+    def test_she_hunts_raindrops_when_it_is_wet(self):
+        dry, wet = (render("fed", "day", "x", 1, Weather(k)) for k in ("clear", "rain"))
+        self.assertIn('class="wing"', dry)
+        self.assertNotIn('class="wing"', wet)
 
 
 class Fur(unittest.TestCase):
