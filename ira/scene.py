@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .pixels import box, disc, stamp, text_width, to_paths, wrap, write
 from .street import STYLE as STREET_STYLE
-from .street import lamps, life
+from .street import gecko, lamps, life
 from .weather import Weather
 
 SCENES = Path(__file__).parent / "scenes"
@@ -235,6 +235,7 @@ def render(ira, weather=Weather()):
     scene = (SCENES / f"{ira.activity}.svg").read_text(encoding="utf-8")
     sunny = phase != "night" and kind in ("clear", "cloudy")
     visitor = _butterfly() if ira.mood == "fed" and ira.activity != "playing" and sunny else ""
+    lizard = gecko() if phase == "night" and kind in ("clear", "cloudy", "overcast") else ""
     beam = _sunbeam() if ira.activity == "napping" and phase == "day" and kind == "clear" else ""
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" role="img" aria-labelledby="t">
 <title id="t">Ira, a white Turkish Angora cat with amber eyes, on a windowsill. {escape(" ".join(ira.caption.split()))} {escape(weather.label)}</title>
@@ -243,7 +244,7 @@ def render(ira, weather=Weather()):
 <rect width="{WIDTH}" height="{HEIGHT}" rx="3" fill="{wall}"/>
 <g clip-path="url(#glass)">{_sky(phase, kind, top, bottom)}{_rooftops(far, near, phase, kind)}{life(phase, ira.hour, kind, near)}{_falling(kind, phase)}{visitor}{beam}</g>
 {scene}
-{_bowl(ira.fill)}
+{lizard}{_bowl(ira.fill)}
 {_caption(ira.caption, weather.label, phase)}
 </svg>
 """

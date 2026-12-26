@@ -1,3 +1,4 @@
+import re
 import unittest
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
@@ -150,6 +151,14 @@ class Sky(unittest.TestCase):
         self.assertNotIn('class="fly"', draw(weather=Weather("rain")))
         self.assertNotIn('class="fly"', draw(phase="night"))
         self.assertNotIn('class="fly"', draw("playing"))  # she already has one
+
+    def test_the_tiktiki_is_on_the_window_not_the_wire(self):
+        svg = draw(phase="night", hour=22)
+        self.assertGreater(svg.index('class="crawl"'), svg.index('class="wire"'))
+        lizard = svg[svg.index('class="crawl"') :].split("</g>")[0]
+        xs = [int(x) for x in re.findall(r"M(\d+) ", lizard)]
+        self.assertTrue(all(70 <= x <= 77 for x in xs))  # the bar is 72 to 74, the wire starts at 75
+        self.assertNotIn('class="crawl"', draw())
 
     def test_the_street_keeps_its_hours(self):
         self.assertIn('class="kite"', draw(hour=15))

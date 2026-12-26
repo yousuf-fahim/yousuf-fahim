@@ -61,7 +61,7 @@ CAPTIONS = {
     ),
     "gecko": (
         "Ira and the tiktiki are having a staring contest.",
-        "There is a tiktiki on the glass. Ira is handling it.",
+        "There is a tiktiki on the window. Ira is handling it.",
         "{n} eaten. The tiktiki would make a nice dessert.",
     ),
     "fog": (
