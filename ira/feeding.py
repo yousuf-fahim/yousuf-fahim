@@ -10,7 +10,7 @@ DHAKA = timezone(timedelta(hours=6))
 LATITUDE, LONGITUDE = 23.81, 90.41
 FULL_BOWL = 12  # commits that fill the bowl
 STARVING_AFTER = 4  # days without a commit
-TOO_MANY = 30  # commits in a day before she lies on the keyboard
+TOO_MANY = 30  # commits in a day before she starts lying on the keyboard
 
 
 @dataclass(frozen=True)
@@ -136,14 +136,27 @@ def commits(count):
     return f"{count:,} commit" + ("" if count == 1 else "s")
 
 
-def things_to_do(phase, kind):
-    """What a fed Ira might get up to, given the light and the weather."""
-    choices = ["eating", "watching", "grooming"]
-    if phase != "night":
-        choices.append("napping")
-        if kind in ("clear", "cloudy"):
-            choices.append("playing")
-    return choices
+# Her day, one activity an hour, each with what she does when she can't: no naps after
+# dark, no butterfly in the wet, no keyboard until there are too many commits. In this
+# order no activity can follow itself, even when the light or the weather changes.
+ROUTINE = (
+    ("eating", "eating"),
+    ("napping", "watching"),
+    ("grooming", "grooming"),
+    ("playing", "eating"),
+    ("watching", "watching"),
+    ("keyboard", "grooming"),
+)
+
+
+def activity_for(turn, phase, kind, busy):
+    wish, instead = ROUTINE[turn % len(ROUTINE)]
+    possible = {
+        "napping": phase != "night",
+        "playing": phase != "night" and kind in ("clear", "cloudy"),
+        "keyboard": busy,
+    }
+    return wish if possible.get(wish, True) else instead
 
 
 def outside(phase, kind):
@@ -174,13 +187,13 @@ def look_in_on_ira(days, now, weather=Weather()):
         mood, activity = "asleep", "sleeping"
         meal = ate_yesterday or ate_today
         topic = "asleep" if meal else "asleep hungry"
-    elif ate_today >= TOO_MANY:
-        mood, activity, topic = "busy", "keyboard", "busy"
     elif ate_today:
-        choices = things_to_do(phase, weather.kind)
-        mood, activity = "fed", choices[turn % len(choices)]
-        topic = outside(phase, weather.kind) if activity == "watching" else activity
-        turn //= len(choices)
+        activity = activity_for(turn, phase, weather.kind, ate_today >= TOO_MANY)
+        mood = topic = "busy" if activity == "keyboard" else "fed"
+        if mood == "fed":
+            topic = outside(phase, weather.kind) if activity == "watching" else activity
+        # Stand-ins repeat an activity within the cycle, so give them another line.
+        turn = turn // len(ROUTINE) + 2 * (activity != ROUTINE[turn % len(ROUTINE)][0])
     elif idle is not None and idle < STARVING_AFTER:
         mood, activity = "waiting", "sitting"
         meal = ate_yesterday
