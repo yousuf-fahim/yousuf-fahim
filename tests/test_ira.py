@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
 
-from ira.feeding import CAPTIONS, DHAKA, Ira, commits, look_in_on_ira, parse_calendar, phase_of, things_to_do
+from ira.feeding import CAPTIONS, DHAKA, ROUTINE, Ira, activity_for, commits, look_in_on_ira, parse_calendar, phase_of
 from ira.pixels import FONT, text_width, to_paths, wrap
 from ira.scene import PALETTES, SCENES, render
 from ira.weather import Weather, fetch_weather, parse_weather
@@ -31,10 +31,19 @@ class Mood(unittest.TestCase):
         self.assertEqual((ira.mood, ira.fill), ("fed", 1.0))
 
     def test_too_many_commits_and_she_takes_the_keyboard(self):
-        self.assertEqual(look_in_on_ira(ate(d0=29), NOON).mood, "fed")
-        ira = look_in_on_ira(ate(d0=30), NOON)
-        self.assertEqual(ira.mood, "busy")
-        self.assertEqual(ira.activity, "keyboard")
+        def day(count):
+            return [look_in_on_ira(ate(d0=count), NOON.replace(hour=h)).activity for h in range(7, 24)]
+
+        self.assertNotIn("keyboard", day(29))
+        self.assertIn("keyboard", day(30))
+
+    def test_a_busy_day_is_not_spent_entirely_on_the_keyboard(self):
+        for back in range(7):
+            noon = NOON - timedelta(days=back)
+            for kind in KINDS:
+                day = [look_in_on_ira({noon.date(): 60}, noon.replace(hour=h), Weather(kind)).activity for h in range(7, 24)]
+                self.assertGreaterEqual(day.count("keyboard"), 2)
+                self.assertGreaterEqual(len(set(day)), 5)
 
     def test_one_commit_is_singular(self):
         self.assertEqual((commits(1), commits(2)), ("1 commit", "2 commits"))
@@ -102,11 +111,17 @@ class Activities(unittest.TestCase):
 
     def test_no_butterfly_to_play_with_in_the_rain_or_at_night(self):
         self.assertNotIn("playing", {i.activity for i in self.day(Weather("rain"))})
-        self.assertNotIn("playing", things_to_do("night", "clear"))
+        self.assertNotIn("playing", {activity_for(t, "night", "clear", True) for t in range(6)})
 
     def test_every_activity_has_a_scene(self):
-        fed = {a for p in PALETTES for k in KINDS for a in things_to_do(p, k)}
-        self.assertEqual(fed | {"sleeping", "keyboard", "sitting", "crying"}, set(ACTIVITIES))
+        fed = {activity for pair in ROUTINE for activity in pair}
+        self.assertEqual(fed | {"sleeping", "sitting", "crying"}, set(ACTIVITIES))
+
+    def test_she_never_does_the_same_thing_two_hours_running(self):
+        situations = [(p, k, b) for p in PALETTES for k in KINDS for b in (True, False)]
+        for turn in range(len(ROUTINE)):
+            now = {activity_for(turn, *s) for s in situations}
+            self.assertEqual(now & {activity_for(turn + 1, *s) for s in situations}, set())
 
     def test_what_she_watches_is_really_there(self):
         for kind in KINDS:
