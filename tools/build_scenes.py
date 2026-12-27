@@ -6,8 +6,8 @@
 The sample may be edited but not redistributed, so it is not in this repository:
 download it from https://toffeecraft.itch.io/cat-retro. Only the finished scenes are
 committed. This script recolours three poses as Ira, reworks one of them into new
-positions (sitting, grooming, playing, watching the window), and adds her plumed tail,
-amber eyes, collar, bell, cushion, keyboard and window.
+positions (sitting, grooming, playing, lounging, watching the window), and adds her plumed tail,
+amber eyes, collar, bell, cushion, laptop and window.
 """
 
 import colorsys
@@ -19,7 +19,7 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
-from ira.pixels import box, disc, stamp, to_paths  # noqa: E402
+from ira.pixels import box, disc, stamp, to_paths, write  # noqa: E402
 
 INK, WHITE, SHADE, DEEP = "#54465e", "#fffefc", "#ece5f1", "#d6cbe1"
 PINK, BLUSH, ROSE, AMBER = "#f5b0b4", "#fbd4d6", "#d66e7c", "#f2a630"
@@ -31,6 +31,7 @@ KEY = {
 EYES = {
     "open": [" ## ", "#.##", "####", "AAAA"],
     "shut": ["    ", "    ", "####", "    "],
+    "smug": ["    ", "####", "A##A", " AA "],
     "happy": ["    ", " ## ", "#  #", "    "],
 }
 MOUTH = ["# # #", " # # "]
@@ -274,18 +275,12 @@ def crying(sheet, frame):
     return {**puddle, **plume(dry, 45, 40, (0, 0, 1, 1)[frame % 4], 59)}
 
 
-def sleeping(sheet, frame, snore=True, peek=False):
+def sleeping(sheet, frame):
     pose = frame // 2 % 4
     everything = sample(sheet, pose, 2, "sleep")
     *letters, body = islands(everything)
     out = {k: everything[k] for k in body}
-    if snore:
-        out.update({k: "#faf4e2" for group in letters for k in group})
-    if peek:
-        for (x, y), colour in list(out.items()):
-            if colour == INK and 18 <= x <= 22 and 37 <= y <= 43:
-                out[x, y] = WHITE
-        out.update(stamp([" ## ", "##.A", "###A", " AA "], 19, 39 if pose else 38, KEY))
+    out.update({k: "#faf4e2" for group in letters for k in group})
     return out
 
 
@@ -303,17 +298,64 @@ def napping(sheet, frame):
     return {**cushion, **{(x, y - 1): c for (x, y), c in out.items()}}
 
 
-def on_keyboard(sheet, frame):
-    return sleeping(sheet, frame, snore=False, peek=8 < frame < 15)
+def outlined(fur):
+    """Fur with an ink outline, shaded along its underside."""
+    out = {}
+    for x, y in fur:
+        out.update({n: INK for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)) if n not in fur})
+    out.update({(x, y): SHADE if (x, y + 3) not in fur else WHITE for x, y in fur})
+    return out
 
 
-def keyboard(x, y):
-    out = box(x, y, 72, 12, "#262030")
-    out.update(box(x + 1, y + 1, 70, 10, "#3a3246"))
-    pink = {(0, 3), (1, 1), (1, 14), (2, 15), (0, 11)}
+def lounging(sheet, frame):
+    """Stretched out across the laptop with her head up, paws on the keys."""
+    sway = SWAY[frame % 8]
+    tail = {}
+    for i in range(15):  # rises behind her and tips over at the end
+        tail.update(disc(60 + round(i * 0.75), 58 - round(i * i * 0.07) + (i > 9) * (sway // 2), 3.2 if i < 12 else 2.4, WHITE))
+    body = {}
+    for x in range(24, 53):
+        body.update(disc(x, 53, 8.5 + (x > 44) * 1.2, WHITE))
+    body.update(disc(22, 51, 9, WHITE))
+    out = {**outlined(tail), **outlined({k for k in body if k[1] < 62})}
+    out.update(stamp(["  ####   ", " #    ## ", "#       #", "#        ", "#        ", " #       ", "  #      "], 45, 51, KEY))
+    out.update(box(47, 58, 13, 4, WHITE))  # hind foot
+    out.update(box(47, 61, 13, 1, SHADE))
+    out.update(box(46, 57, 13, 1, INK))
+    out.update({(45, y): INK for y in range(58, 62)})
+    for x, y in ((33, 48), (38, 51), (35, 55), (41, 47)):
+        out.update(box(x, y, 3, 1, SHADE))
+    tap = frame % 4 // 2
+    for x, y, reach in ((18, 57, 5 - tap), (22, 60, 9 + tap)):  # front legs, tapping
+        leg = {}
+        for i in range(reach, x + 1):
+            leg.update(disc(i, y, 2.3 if i > reach + 2 else 2.8, WHITE))
+        edge = outlined(leg)
+        out.update({k: c for k, c in edge.items() if c != INK or k[0] < x - 1})
+        out.update(box(reach - 1, y, 1, 2, SHADE))
+    head = seated(sheet)
+    face(head, "shut" if frame == 13 else "smug", glance=frame < 8)
+    head.update(stamp(MOUTH, 21, 34, KEY))
+    out.update({(x, y + 7): c for (x, y), c in head.items() if x < 40 and y < 43})
+    out.update(stamp([" ss ", "ssgs", "s##s", " gg "], 22, 49, KEY))
+    return out
+
+
+def laptop(x, y):
+    """Open and facing us; (x, y) is the top left of the lid."""
+    out = box(x, y, 76, 42, "#2b2636")
+    out.update(box(x + 1, y, 74, 1, "#6f6980"))
+    out.update(box(x + 3, y + 3, 70, 36, "#1f2a44"))
+    for row, words in enumerate((((0, 9, "p"), (11, 14, "g")), ((3, 7, "y"), (12, 18, "b")), ((3, 14, "b"),))):
+        for start, length, tone in words:
+            colour = {"p": "#c792ea", "g": "#a5d6a0", "y": "#f7cf5a", "b": "#7fb4e0"}[tone]
+            out.update(box(x + 35 + start, y + 6 + row * 3, length, 1, colour))
+    for i in range(10):  # the deck widens towards us
+        out.update(box(x - 1 - i // 3, y + 42 + i, 78 + i // 3 * 2, 1, "#8d879c" if i < 9 else "#5b556b"))
     for row in range(3):
-        for i in range(17):
-            out.update(box(x + 2 + i * 4, y + 2 + row * 3, 3, 2, "#f05acd" if (row, i) in pink else "#685e7c"))
+        for i in range(18):
+            pink = (row, i) in {(0, 2), (1, 0), (1, 16), (2, 6), (2, 13), (0, 17)}
+            out.update(box(x + 2 - row + i * 4, y + 43 + row * 3, 3, 2, "#f05acd" if pink else "#3a3448"))
     return out
 
 
@@ -341,17 +383,23 @@ ACTIVITIES = {
     "sitting": (sitting, 16, 88, 64, 0),
     "crying": (crying, 8, 86, 63, 0),
     "sleeping": (sleeping, 8, 86, 64, 0),
-    "keyboard": (on_keyboard, 16, 86, 64, 3),
+    "keyboard": (lounging, 16, 84, 64, 1),
 }
+
+
+def stamp_text(text, x, y, colour):
+    return {(x + i, y + j): c for (i, j), c in write(text, colour).items()}
 
 
 def scene(sheet, activity):
     pose, count, left, bottom, lift = ACTIVITIES[activity]
     still = window()
     if activity == "keyboard":
-        still.update(keyboard(82, FLOOR - 4))
+        still.update(laptop(83, 37))
     top = FLOOR + 2 - bottom - lift
     frames = [{(x + left, y + top): c for (x, y), c in pose(sheet, i).items()} for i in range(count)]
+    if activity == "keyboard":  # whatever she is leaning on, it repeats
+        frames = [{**stamp_text("j" * (1 + i * 6 // count), 122, 51, "#f5a3dc"), **frame} for i, frame in enumerate(frames)]
     # Pixels that never change are drawn once; each frame only holds the rest.
     shared = {k: c for k, c in frames[0].items() if all(f.get(k) == c for f in frames)}
     out = to_paths({**still, **shared})
