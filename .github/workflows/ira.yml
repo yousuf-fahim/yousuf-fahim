@@ -2,7 +2,8 @@ name: Look in on Ira
 
 on:
   schedule:
-    - cron: "7 * * * *"
+    # GitHub delays and drops scheduled runs, so ask four times an hour, off the busy marks
+    - cron: "7,22,37,52 * * * *"
   push:
     branches: [main]
   workflow_dispatch:
